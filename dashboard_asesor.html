@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DMS - Recepción y Piso</title>
+    <link rel="stylesheet" href="css/global.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://npmcdn.com/flatpickr/dist/l10n/es.js"></script>
+
+    <!-- ==========================================
+         SECCIÓN 1: ESTILOS CSS (Autoajuste y UI)
+    =========================================== -->
+    <style>
+        .tabla-asesor {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 13px;
+            white-space: nowrap; /* Fuerza a la tabla a no hacer saltos de línea innecesarios */
+        }
+
+        .tabla-asesor th {
+            background: rgba(15, 23, 42, 0.8);
+            color: white;
+            padding: 12px;
+            text-align: left;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 1px;
+        }
+
+        .tabla-asesor td {
+            padding: 12px;
+            border-bottom: 1px solid var(--glass-border);
+            vertical-align: middle;
+        }
+
+        .tabla-asesor tr {
+            background: rgba(255, 255, 255, 0.4);
+            transition: 0.2s;
+        }
+
+        .tabla-asesor tr:hover {
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        /* Excepciones de autoajuste: Cliente y Servicio sí pueden ocupar varias líneas */
+        .tabla-asesor td.col-cliente,
+        .tabla-asesor td.col-servicio {
+            white-space: normal;
+            min-width: 180px;
+        }
+
+        .dash-kpi-container { display: flex; gap: 15px; margin: 20px 0; }
+        .dash-card { flex: 1; background: rgba(0, 0, 0, 0.7); border-radius: 12px; padding: 15px; text-align: center; display: flex; flex-direction: column; align-items: center; border-bottom: 4px solid; backdrop-filter: blur(5px); color: white; }
+        .dash-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; color: #cbd5e1; }
+        .dash-num { font-size: 32px; font-weight: 800; line-height: 1; }
+        .dash-citas { border-color: #3b82f6; } .dash-citas .dash-num { color: #3b82f6; }
+        .dash-ingresos { border-color: #10b981; } .dash-ingresos .dash-num { color: #10b981; }
+        .dash-noshow { border-color: #ef4444; } .dash-noshow .dash-num { color: #ef4444; }
+
+        .close-btn { background: transparent; border: none; color: white; font-size: 24px; font-weight: bold; cursor: pointer; float: right; line-height: 1; }
+        
+        .side-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .side-tab-btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: 800; font-size: 11px; cursor: pointer; background: rgba(255, 255, 255, 0.6); color: var(--text-muted); transition: 0.3s; text-transform: uppercase; }
+        .side-tab-btn.active { background: var(--primary-color); color: white; }
+
+        .btn-pro-action { width: 100%; padding: 14px 15px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; font-weight: 600; color: #334155; background: white; cursor: pointer; margin-bottom: 10px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; transition: all 0.2s ease; text-align: left; }
+        .btn-pro-action:hover { background: #f8fafc; border-color: #cbd5e1; transform: translateY(-1px); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02); }
+        .btn-pro-action svg { width: 20px; height: 20px; color: #64748b; }
+        .btn-pro-action.primary { background: #0f172a; color: white; border: none; }
+        .btn-pro-action.primary svg { color: white; }
+        .btn-pro-action.primary:hover { background: #1e293b; }
+        .btn-pro-action.danger { color: #ef4444; border-color: #fecaca; }
+        .btn-pro-action.danger svg { color: #ef4444; }
+        .btn-pro-action.danger:hover { background: #fef2f2; }
+    </style>
+</head>
+
+<body>
+    <div class="layout" id="appLayout">
+        <!-- ==========================================
+             SECCIÓN 2: ESTRUCTURA BASE Y SIDEBAR
+        =========================================== -->
+        <aside class="sidebar glass-card" id="sidebarMenu">
+            <div>
+                <div class="brand-logo">RECEPCIÓN PISO</div>
+                <div class="nav-menu">
+                    <div class="nav-item active">📋 Tablero Asesor</div>
+                    
+                    <!-- NUEVO: Tracker de Adicionales -->
+                    <div style="margin-top: 20px; padding: 15px; background: rgba(255,255,255,0.4); border-radius: 10px; border: 1px dashed #cbd5e1; text-align:center;">
+                        <p style="font-size: 11px; font-weight: 800; color: #475569; margin-bottom: 5px; text-transform: uppercase;">Adicionales Vendidos</p>
+                        <div style="font-size: 22px; font-weight: 800; color: #0f172a; margin-bottom: 2px;" id="uiCountAdicionales">0</div>
+                        <div style="font-size: 14px; font-weight: 700; color: #10b981;" id="uiTotalAdicionales">$0 MXN</div>
+                    </div>
+                </div>
+            </div>
+            <div class="sidebar-footer">
+                <p style="font-weight: bold; margin-bottom: 5px;">Asesor de Servicio</p>
+                <a href="index.html" style="color: #ef4444; text-decoration: none; font-weight: 600;" onclick="localStorage.clear()">Cerrar Sesión</a>
+            </div>
+        </aside>
+
+        <main class="main-content glass-card" style="flex: 1; max-width: 100%;">
+            <!-- ==========================================
+                 SECCIÓN 3: CABECERA Y TABS DE NAVEGACIÓN
+            =========================================== -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <!-- Botón Hamburguesa Nuevo -->
+                    <button id="btnToggleMenu" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#0f172a;">☰</button>
+                    <div>
+                        <h2>Tablero de Recepción de Vehículos</h2>
+                        <p class="subtitle">Administre el ciclo de servicio de sus clientes.</p>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,0.5); padding: 10px 15px; border-radius: 10px;">
+                    <button id="btnAbrirSinCita" style="background:#0f172a; color:white; border:none; padding:8px 15px; border-radius:6px; font-weight:bold; cursor:pointer; margin-right:10px;">+ Agregar Sin Cita</button>
+                    <strong style="font-size: 13px; color: var(--text-muted);">Fecha:</strong>
+                    <input type="text" id="filtroFechaAsesor" placeholder="Seleccione fecha..." style="background: white; padding: 8px; font-size: 13px; width:130px; border-radius:6px; border:none; text-align:center;">
+                </div>
+            </div>
+
+            <!-- ==========================================
+                 SECCIÓN 4: TABLEROS DE DATOS (TABLAS)
+            =========================================== -->
+            <div id="tabRecepcion" class="tab-content active">
+                <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 0;">
+                    <div class="brand-toggle" style="margin-bottom: 0;">
+                        <button class="toggle-btn active-gwm btn-kpi-filtro" data-marca="GLOBAL" style="background:#0f172a; color:white;">GLOBAL</button>
+                        <button class="toggle-btn btn-kpi-filtro" data-marca="GWM">GWM</button>
+                        <button class="toggle-btn btn-kpi-filtro" data-marca="GAC">GAC Motor</button>
+                    </div>
+                    <!-- Buscador reubicado -->
+                    <div style="display:flex; align-items:center; background:white; border-radius:6px; padding:0 5px; border:1px solid #cbd5e1; height: 40px;">
+                        <input type="text" id="inpBusquedaGlobal" placeholder="Buscar Placa o VIN..." style="border:none; outline:none; background:transparent; font-size:12px; padding:8px; width:160px; text-transform:uppercase;">
+                        <button id="btnBuscarGlobal" style="background:#f1f5f9; border:none; padding:6px 12px; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer; color:#0f172a; transition: 0.2s;">Buscar</button>
+                    </div>
+                </div>
+
+                <div class="dash-kpi-container">
+                    <div class="dash-card dash-citas"><span class="dash-title">CITAS DEL DÍA</span><span class="dash-num" id="kpi-citas">0</span></div>
+                    <div class="dash-card dash-ingresos"><span class="dash-title">TALLER / BAHÍA</span><span class="dash-num" id="kpi-ingresos">0</span></div>
+                    <div class="dash-card dash-noshow"><span class="dash-title">NO SHOW</span><span class="dash-num" id="kpi-noshow">0</span></div>
+                </div>
+                
+                <div style="overflow-x: auto;">
+                    <table class="tabla-asesor">
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>Marca/Mod</th>
+                                <th>Cliente</th>
+                                <th>VIN</th>
+                                <th>Placas</th>
+                                <th>Servicio</th>
+                                <th>Estatus</th>
+                                <th style="text-align:center;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyAsesor">
+                            <tr><td colspan="8" style="text-align: center; padding: 20px;">Cargando citas...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="tabPendientes" class="tab-content" style="display: none;">
+                <div style="background:rgba(255,255,255,0.6); padding:20px; border-radius:12px; border:1px solid #cbd5e1; margin-bottom:15px;">
+                    <h3 style="color:#0f172a; margin:0 0 5px;">Unidades Pendientes (Sleeping Over)</h3>
+                    <p style="color:var(--text-muted); font-size:12px; margin:0;">Vehículos de días anteriores que siguen en proceso en el taller.</p>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="tabla-asesor">
+                        <thead>
+                            <tr>
+                                <th>Ingreso</th>
+                                <th>Marca/Mod</th>
+                                <th>Cliente</th>
+                                <th>VIN</th>
+                                <th>Placas</th>
+                                <th>Servicio</th>
+                                <th>Estatus</th>
+                                <th style="text-align:center;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyPendientes">
+                            <tr><td colspan="8" style="text-align: center; padding: 20px;">Cargando unidades...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+    <!-- ==========================================
+         SECCIÓN 5: SISTEMA DE MODALES MAESTROS 
+    =========================================== -->
+    <div id="modalVentanaMaster" class="modal-overlay">
+        <div class="modal-card" style="max-width: 420px; border-radius:12px; overflow:hidden;">
+            <div class="header" style="background: white; border-bottom: 1px solid #e2e8f0; text-align: left; padding: 20px;">
+                <button class="close-btn" style="color:#64748b;" onclick="document.getElementById('modalVentanaMaster').style.display='none'">&times;</button>
+                <h3 style="margin: 0; font-size:18px; color:#0f172a;">Gestión de Unidad</h3>
+                <p style="font-size: 12px; margin-top: 5px; color:#64748b;" id="vmAutoCliente">--</p>
+            </div>
+            <div style="padding: 25px; background: #f8fafc;" id="vmBotonesDinamicos">
+                <!-- Se inyectan botones estilo menú aquí -->
+            </div>
+        </div>
+    </div>
+
+    <!-- (Mantén tus otros modales aquí abajo, si existen: Recepción, Adicional, Resultados) -->
+
+    <script type="module" src="js/app_asesor.js"></script>
+</body>
+</html>
