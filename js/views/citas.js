@@ -49,7 +49,7 @@ function renderNuevaCita(root, ctx) {
         <form id="mCitaForm" class="m-card m-stack">
             <div class="m-card-head" style="margin-bottom:0;">
                 <h2 class="m-card-title">Nueva Cita de Servicio</h2>
-                <span class="m-status-pill">Agenda compartida GAC/GWM</span>
+                <span class="m-status-pill">Cada 30 min · GAC/GWM</span>
             </div>
 
             <div class="m-field">
