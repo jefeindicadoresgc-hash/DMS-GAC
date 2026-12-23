@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "DMS Postventa — GAC Motor & GWM",
+  "short_name": "DMS GAC/GWM",
+  "description": "App Móvil de Postventa GAC Motor y GWM Coatzacoalcos",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f3ec",
+  "theme_color": "#181818",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+.git/
+.gitignore
+.env*
+.firebaserc
+README.md
+404.html
+dashboard*.html
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo

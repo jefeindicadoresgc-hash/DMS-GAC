@@ -3,24 +3,188 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#f5f3ec">
-    <meta http-equiv="refresh" content="0; url=https://jefeindicadoresgc-hash.github.io/GAC_DASHBOARD/">
-    <link rel="canonical" href="https://jefeindicadoresgc-hash.github.io/GAC_DASHBOARD/">
-    <title>Redirigiendo a DMS Postventa — GAC Motor &amp; GWM</title>
-    <style>
-        body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #f5f3ec; color: #181818; font-family: system-ui, -apple-system, sans-serif; }
-        .card { max-width: 390px; width: 100%; background: #fff; border: 1px solid #dfd9c8; border-radius: 20px; padding: 28px 22px; text-align: center; box-shadow: 0 12px 30px rgba(24,24,24,0.08); }
-        h1 { margin: 0 0 8px; font-size: 1.35rem; }
-        p { margin: 0 0 18px; color: #5c5950; font-size: 0.92rem; line-height: 1.45; }
-        a { display: inline-block; width: 100%; box-sizing: border-box; padding: 13px 18px; border-radius: 999px; background: #181818; color: #fff; text-decoration: none; font-weight: 700; font-size: 0.95rem; }
-    </style>
-    <script>window.location.replace('https://jefeindicadoresgc-hash.github.io/GAC_DASHBOARD/' + window.location.search + window.location.hash);</script>
+    <meta name="theme-color" content="#181818">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="DMS GAC/GWM">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
+    <title>DMS Postventa Móvil — GAC Motor &amp; GWM</title>
+    <link rel="stylesheet" href="/css/mobile.css">
 </head>
 <body>
-    <main class="card">
-        <h1>DMS Postventa GAC &amp; GWM</h1>
-        <p>Este enlace se consolidó en la versión actualizada del sistema. Te estamos redirigiendo automáticamente…</p>
-        <a href="https://jefeindicadoresgc-hash.github.io/GAC_DASHBOARD/">Abrir DMS Actualizado</a>
-    </main>
+    <!-- PANTALLA 1: GUÍA DE INSTALACIÓN EN CELULAR (iPhone y Android) -->
+    <section id="screen-install" class="m-screen-center oculto">
+        <div class="m-auth-card">
+            <div class="m-brand-row">
+                <span class="m-marca marca-gac">GAC MOTOR</span>
+                <span class="m-marca marca-gwm">GWM</span>
+            </div>
+            <h1 class="m-auth-title">Instala tu App DMS</h1>
+            <p class="m-auth-sub">Agrega el ícono a tu celular para abrir más rápido con datos móviles y sin perder señal en taller.</p>
+
+            <div class="install-os-tabs">
+                <button type="button" class="install-os-btn activa" id="tabOsAndroid" data-os="android">🤖 Android</button>
+                <button type="button" class="install-os-btn" id="tabOsIos" data-os="ios">🍎 iPhone</button>
+            </div>
+
+            <!-- Guía Android -->
+            <div id="guideAndroid">
+                <button type="button" id="btnNativeInstall" class="m-btn m-btn-ok m-btn-lg m-btn-full oculto" style="margin-bottom:12px;">
+                    📲 Instalar App Ahora (1 toque)
+                </button>
+                <div class="install-steps">
+                    <div class="install-step">
+                        <span class="install-num">1</span>
+                        <div>
+                            <strong>Abre este enlace en Google Chrome</strong>
+                            <span>Si lo abriste desde WhatsApp, toca los 3 puntos (⋮) y elige "Abrir en Chrome".</span>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <span class="install-num">2</span>
+                        <div>
+                            <strong>Toca el menú ⋮ (arriba a la derecha)</strong>
+                            <span>Selecciona <b>"Instalar aplicación"</b> o <b>"Agregar a la pantalla principal"</b>.</span>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <span class="install-num">3</span>
+                        <div>
+                            <strong>Abre el ícono "DMS GAC/GWM"</strong>
+                            <span>Ingresa tu clave personal una sola vez y quedará lista para tu perfil.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Guía iPhone -->
+            <div id="guideIos" class="oculto">
+                <div id="iosNotSafariWarn" class="install-warn oculto">
+                    ⚠️ En iPhone la instalación solo funciona desde <b>Safari</b>. Toca el ícono de brújula o copia este enlace en Safari.
+                </div>
+                <div class="install-steps">
+                    <div class="install-step">
+                        <span class="install-num">1</span>
+                        <div>
+                            <strong>Abre este enlace en Safari</strong>
+                            <span>Toca el botón <b>Compartir (⬆)</b> en la barra inferior de Safari.</span>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <span class="install-num">2</span>
+                        <div>
+                            <strong>Toca "Agregar a inicio" (➕)</strong>
+                            <span>Desliza hacia abajo en el menú de compartir hasta ver el signo más.</span>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <span class="install-num">3</span>
+                        <div>
+                            <strong>Toca "Agregar" y abre la App</strong>
+                            <span>Ingresa tu clave personal una sola vez y abrirá directo en tu área.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="m-stack">
+                <button type="button" id="btnContinuarLogin" class="m-btn m-btn-dark m-btn-lg m-btn-full">
+                    Continuar e Ingresar mi Clave →
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- PANTALLA 2: ACCESO PERSONALIZADO POR PERFIL -->
+    <section id="screen-login" class="m-screen-center oculto">
+        <div class="m-auth-card">
+            <div class="m-brand-row">
+                <span class="m-marca marca-gac">GAC MOTOR</span>
+                <span class="m-marca marca-gwm">GWM</span>
+            </div>
+            <h1 class="m-auth-title">DMS Postventa</h1>
+            <p class="m-auth-sub">Coatzacoalcos · Ingresa tu clave para configurar tu celular</p>
+
+            <div class="m-stack">
+                <input type="password" id="pinInput" class="m-pin-input" placeholder="TU CLAVE" autocomplete="off" autocapitalize="characters" enterkeyhint="go">
+                <button type="button" id="btnEntrar" class="m-btn m-btn-dark m-btn-lg m-btn-full">Ingresar a mi Perfil</button>
+            </div>
+
+            <div id="loginError" class="m-err-box oculto">⚠️ Clave no reconocida. Verifica con tu Líder.</div>
+
+            <div class="m-role-chips">
+                <span class="m-role-chip">👑 Líder</span>
+                <span class="m-role-chip">📅 Citas</span>
+                <span class="m-role-chip">🚗 Asesor</span>
+                <span class="m-role-chip">📦 Refacciones</span>
+                <span class="m-role-chip">🔧 Técnico</span>
+            </div>
+
+            <div style="text-align:center; margin-top:14px;">
+                <button type="button" id="btnVerGuiaInstalacion" class="m-btn m-btn-ghost m-btn-sm">
+                    📲 Ver guía de instalación en celular
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- PANTALLA 3: APLICACIÓN MÓVIL POR PERFIL -->
+    <div id="screen-app" class="m-app-shell oculto">
+        <header class="m-topbar">
+            <div class="m-topbar-row1">
+                <div>
+                    <div class="m-topbar-title" id="appTitle">DMS Postventa</div>
+                    <div class="m-topbar-sub">
+                        <span id="appUserSub">—</span>
+                        <span id="netStatusPill" class="m-net-pill">🟢 En línea</span>
+                    </div>
+                </div>
+                <div class="m-topbar-actions">
+                    <button type="button" class="m-icon-btn oculto" id="btnInstallTop" title="Instalar App">📲</button>
+                    <button type="button" class="m-icon-btn" id="btnPerfilMenu" title="Perfil y Salir">👤</button>
+                </div>
+            </div>
+            <div class="m-topbar-row2" id="marcaSwitchWrap">
+                <div class="m-marca-switch" id="appMarcaSwitch" role="group" aria-label="Filtrar marca">
+                    <button type="button" data-marca="GLOBAL" class="act-global">Global</button>
+                    <button type="button" data-marca="GAC">GAC</button>
+                    <button type="button" data-marca="GWM">GWM</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Barra de retorno rápido cuando el Líder entra a operar otro módulo -->
+        <div id="liderBackBanner" class="m-lider-banner oculto">
+            <span id="liderBannerText">Operando módulo</span>
+            <button type="button" id="btnVolverLider">👑 Volver a Líder</button>
+        </div>
+
+        <main id="appContent" class="m-content"></main>
+
+        <nav id="bottomNav" class="m-bottom-nav" aria-label="Navegación principal"></nav>
+    </div>
+
+    <!-- HOJA INFERIOR (BOTTOM SHEET MODAL REUTILIZABLE) -->
+    <div id="sheetModal" class="m-sheet-backdrop" role="dialog" aria-modal="true">
+        <div class="m-sheet">
+            <div class="m-sheet-handle"></div>
+            <div class="m-sheet-head">
+                <div>
+                    <h3 id="sheetTitle">Detalle</h3>
+                    <div id="sheetSub" class="m-muted"></div>
+                </div>
+                <button type="button" class="m-icon-btn" id="btnCloseSheet" aria-label="Cerrar">✕</button>
+            </div>
+            <div id="sheetBody"></div>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="appToast" class="m-toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/js/app.js"></script>
 </body>
 </html>

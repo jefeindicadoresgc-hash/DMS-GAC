@@ -1,0 +1,12 @@
+{
+  "name": "dms-gac-mobile",
+  "version": "3.0.0",
+  "private": true,
+  "description": "DMS Postventa Móvil (iPhone & Android PWA) — GAC Motor & GWM Coatzacoalcos",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
