@@ -1,10 +1,11 @@
-// js/views/citas.js — Perfil CITAS BDC Móvil (Agendar, Agenda en Vivo, Pre-picking y Rescate / Pieza Llegó)
+// js/views/citas.js — Perfil CITAS BDC Móvil (Agendar, Confirmación 3 PM con Speech WA, Agenda, Pre-picking y Rescate)
 import { db, collection, addDoc, doc, updateDoc } from '../firebase.js';
 import { catalogoServicios, obtenerPrecioServicio } from '../catalogo.js';
 import {
-    hoyISO, proximoDiaLaboralISO, horariosParaFecha, parseISOFecha, diffDiasCalendario,
-    fmtFechaCorta, escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML,
-    sanitizarTelefono, construirUrlWhatsApp, abrirHoja, cerrarHoja, confirmarAccion, mostrarToast
+    MOTIVOS_NOSHOW, hoyISO, proximoDiaLaboralISO, horariosParaFecha, parseISOFecha, diffDiasCalendario,
+    fmtFechaCorta, fmtFechaLarga, escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML,
+    badgeConfirmacionHTML, esHoraConfirmacion3PM, generarSpeechConfirmacion,
+    sanitizarTelefono, construirUrlWhatsApp, abrirHoja, cerrarHoja, confirmarAccion, elegirOpcionHoja, mostrarToast
 } from '../core.js';
 
 let fechaAgenda = hoyISO();
@@ -14,20 +15,41 @@ let busquedaPrepick = '';
 export function renderCitasView(root, ctx) {
     const { state } = ctx;
     if (state.tab === 'nueva') renderNuevaCita(root, ctx);
+    else if (state.tab === 'confirmar') renderConfirmacion3PM(root, ctx);
     else if (state.tab === 'agenda') renderAgenda(root, ctx);
     else if (state.tab === 'prepick') renderPrepick(root, ctx);
     else if (state.tab === 'rescate') renderRescate(root, ctx);
 }
 
+function mapaHorasOcupadas(citas, fechaStr, excluirId = '') {
+    const mapa = new Map();
+    citas.forEach(c => {
+        if (c.id !== excluirId && c.fecha === fechaStr && c.status !== 'No Show' && c.status !== 'Cancelada' && c.hora) {
+            mapa.set(c.hora, c.marca || 'OCUP');
+        }
+    });
+    return mapa;
+}
+
 function renderNuevaCita(root, ctx) {
     const { state } = ctx;
     const marcaIni = state.marca === 'GWM' ? 'GWM' : 'GAC';
+    const prox = proximoDiaLaboralISO();
+    const pendConfirm = ctx.filtrarPorMarca(state.citas).filter(c => c.fecha === prox && c.status === 'Agendada' && c.confirmacionStatus !== 'Confirmada').length;
 
     root.innerHTML = `
+        ${esHoraConfirmacion3PM() && pendConfirm > 0 ? `<button type="button" id="banner3pmCitas" class="m-alert-item a-warn" style="margin-bottom:2px;">
+            <div>
+                <div style="font-weight:800; font-size:0.86rem;">🕒 Confirmación 3:00 PM pendiente (${pendConfirm})</div>
+                <div class="m-muted">Toca aquí para enviar Speech WhatsApp y confirmar citas de mañana (${fmtFechaCorta(prox)}).</div>
+            </div>
+            <span style="font-weight:800; font-size:1.1rem;">›</span>
+        </button>` : ''}
+
         <form id="mCitaForm" class="m-card m-stack">
             <div class="m-card-head" style="margin-bottom:0;">
                 <h2 class="m-card-title">Nueva Cita de Servicio</h2>
-                <span class="m-status-pill">Lun–Sáb</span>
+                <span class="m-status-pill">Agenda compartida GAC/GWM</span>
             </div>
 
             <div class="m-field">
@@ -97,11 +119,11 @@ function renderNuevaCita(root, ctx) {
 
             <div class="m-field">
                 <label for="mcFecha">Fecha de Cita (Lun–Sáb) *</label>
-                <input type="date" id="mcFecha" class="m-input" min="${hoyISO()}" value="${proximoDiaLaboralISO()}" required>
+                <input type="date" id="mcFecha" class="m-input" min="${hoyISO()}" value="${prox}" required>
             </div>
 
             <div class="m-field">
-                <label for="mcHora">Hora Disponible *</label>
+                <label for="mcHora">Hora Disponible (1 Técnico compartido) *</label>
                 <select id="mcHora" class="m-select" required></select>
             </div>
 
@@ -111,6 +133,8 @@ function renderNuevaCita(root, ctx) {
             </div>
         </form>
     `;
+
+    root.querySelector('#banner3pmCitas')?.addEventListener('click', () => ctx.cambiarTab('confirmar'));
 
     const selMarca = root.querySelector('#mcMarca');
     const selMod = root.querySelector('#mcModelo');
@@ -159,14 +183,14 @@ function renderNuevaCita(root, ctx) {
             selHora.innerHTML = '<option value="">Domingo cerrado</option>';
             return;
         }
-        const ocupadas = new Set(state.citas.filter(c => c.fecha === fStr && c.status !== 'No Show' && c.status !== 'Cancelada').map(c => c.hora));
+        const ocupadas = mapaHorasOcupadas(state.citas, fStr);
         const ahora = new Date();
         const esHoy = fStr === hoyISO();
         const hNow = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
         selHora.innerHTML = '<option value="">Seleccione hora...</option>' + slots.map(h => {
             const pas = esHoy && h <= hNow;
-            const ocu = ocupadas.has(h);
-            return `<option value="${h}" ${(pas || ocu) ? 'disabled' : ''}>${h}${pas ? ' — Pasada' : (ocu ? ' — Ocupada' : ' — Disponible')}</option>`;
+            const marcaOcu = ocupadas.get(h);
+            return `<option value="${h}" ${(pas || marcaOcu) ? 'disabled' : ''}>${h}${pas ? ' — Pasada' : (marcaOcu ? ` — Ocupada (${marcaOcu})` : ' — Disponible')}</option>`;
         }).join('');
     };
 
@@ -206,7 +230,7 @@ function renderNuevaCita(root, ctx) {
         if (!hSel) { mostrarToast('Selecciona una hora disponible', 'err'); return; }
 
         const vin = inpVin.value.toUpperCase().trim();
-        const dup = state.citas.find(c => c.vin === vin && c.status !== 'No Show' && c.status !== 'Entregado' && Math.abs(diffDiasCalendario(c.fecha, fSel)) <= 10);
+        const dup = state.citas.find(c => c.vin === vin && c.status !== 'No Show' && c.status !== 'Cancelada' && c.status !== 'Entregado' && Math.abs(diffDiasCalendario(c.fecha, fSel)) <= 10);
         if (dup) {
             const okDup = await confirmarAccion({
                 titulo: 'VIN ya agendado',
@@ -238,7 +262,7 @@ function renderNuevaCita(root, ctx) {
             etiquetas, esGarantia: chkG.checked, detalle: detalles.join(' | '),
             precioServicio: precio, costoExtra: chkR.checked || chkD.checked,
             fecha: fSel, hora: hSel, metodoPago, requiereFactura: 'No', datosFacturacion: '',
-            status: 'Agendada', refaccionesStatus: 'Pendiente', origen: 'CITA',
+            status: 'Agendada', confirmacionStatus: 'Pendiente', refaccionesStatus: 'Pendiente', origen: 'CITA',
             timestamp: new Date().toISOString()
         };
 
@@ -249,7 +273,7 @@ function renderNuevaCita(root, ctx) {
             mostrarToast('✓ Cita guardada en la nube', 'ok');
             if (submitMode === 'wa' && telefono) {
                 const costoTxt = precio > 0 ? `${mxnFormat.format(precio)} MXN` : 'Por definir en revisión';
-                const msg = `Hola ${cliente}, confirmamos tu cita en *${marca} Coatzacoalcos*:\n🚗 ${modelo}\n🔧 ${nuevaCita.detalle}\n📅 ${fSel} a las ${hSel} hrs\n💰 Estimado: ${costoTxt}\n¡Te esperamos!`;
+                const msg = `Hola ${cliente}, registramos tu cita en *${marca} Coatzacoalcos*:\n🚗 ${modelo}\n🔧 ${nuevaCita.detalle}\n📅 ${fmtFechaLarga(fSel)} a las ${hSel} hrs\n💰 Estimado: ${costoTxt}\n📌 Te recomendamos llegar 10 min antes y traer tu póliza de servicio y tarjeta de circulación.\n¡Te esperamos!`;
                 const url = construirUrlWhatsApp(telefono, msg);
                 const w = window.open(url, '_blank', 'noopener');
                 if (!w) window.location.href = url;
@@ -264,12 +288,146 @@ function renderNuevaCita(root, ctx) {
     });
 }
 
+// ================= CONFIRMACIÓN DE CITAS 3:00 PM (DÍA ANTERIOR) =================
+function renderConfirmacion3PM(root, ctx) {
+    const { state, filtrarPorMarca } = ctx;
+    const prox = proximoDiaLaboralISO();
+    const citasProx = filtrarPorMarca(state.citas)
+        .filter(c => c.fecha === prox && c.status === 'Agendada')
+        .sort((a, b) => {
+            const orden = { Pendiente: 0, Enviado: 1, Confirmada: 2 };
+            const oa = orden[a.confirmacionStatus || 'Pendiente'] ?? 0;
+            const ob = orden[b.confirmacionStatus || 'Pendiente'] ?? 0;
+            return oa - ob || (a.hora || '').localeCompare(b.hora || '');
+        });
+
+    const total = citasProx.length;
+    const confirmadas = citasProx.filter(c => c.confirmacionStatus === 'Confirmada').length;
+    const enviadas = citasProx.filter(c => c.confirmacionStatus === 'Enviado').length;
+    const pendientes = total - confirmadas;
+    const es3pm = esHoraConfirmacion3PM();
+    const marcaLbl = state.marca === 'GLOBAL' ? 'GAC & GWM' : state.marca;
+
+    root.innerHTML = `
+        <div class="m-card" style="${es3pm && pendientes > 0 ? 'background:var(--warn-bg); border-color:#eed492;' : ''}">
+            <div class="m-card-head" style="margin-bottom:4px;">
+                <h2 class="m-card-title">🕒 Confirmación 3:00 PM · ${escapeHTML(marcaLbl)}</h2>
+                <span class="m-status-pill" style="color:${pendientes === 0 ? 'var(--ok)' : 'var(--err)'};">${confirmadas}/${total} conf.</span>
+            </div>
+            <div class="m-muted">
+                Citas para <strong>${escapeHTML(fmtFechaLarga(prox))}</strong>. Envía el speech por WhatsApp y confirma asistencia cuando responda el cliente.
+            </div>
+        </div>
+
+        <div class="m-kpi-grid cols-3">
+            <div class="m-kpi"><div class="m-kpi-lbl">Por Confirmar</div><div class="m-kpi-val" style="color:${pendientes ? 'var(--err)' : 'var(--ok)'};">${pendientes}</div></div>
+            <div class="m-kpi"><div class="m-kpi-lbl">WA Enviado</div><div class="m-kpi-val" style="color:var(--info);">${enviadas}</div></div>
+            <div class="m-kpi"><div class="m-kpi-lbl">Confirmadas</div><div class="m-kpi-val" style="color:var(--ok);">${confirmadas}</div></div>
+        </div>
+
+        <div class="m-stack">
+            ${total === 0
+                ? `<div class="m-card m-muted" style="text-align:center; padding:24px;">No hay citas agendadas de ${escapeHTML(marcaLbl)} para ${fmtFechaCorta(prox)}.</div>`
+                : citasProx.map(c => {
+                    const st = c.confirmacionStatus || 'Pendiente';
+                    const tel = sanitizarTelefono(c.telefono);
+                    const clsB = st === 'Confirmada' ? 'b-ok' : (st === 'Enviado' ? 'b-info' : 'b-warn');
+                    const refTag = c.refaccionesStatus === 'Rechazada'
+                        ? `<div style="color:var(--err); font-size:0.78rem; font-weight:700;">⚠️ Refacciones rechazó: ${escapeHTML(c.refaccionesFaltante || 'Falta pieza')} — considera reagendar</div>`
+                        : (c.refaccionesStatus === 'Confirmada' ? '<div style="color:var(--ok); font-size:0.75rem; font-weight:700;">✓ Refacciones listas (Pre-picking OK)</div>' : '');
+
+                    return `<article class="m-unit-card ${clsB}">
+                        <div class="m-unit-top">
+                            <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">${badgeMarcaHTML(c.marca)} ${badgeConfirmacionHTML(c)}</div>
+                        </div>
+                        <div class="m-unit-meta">
+                            <span><strong>${escapeHTML(c.modelo || '')}</strong> · ${escapeHTML(c.placas || 'S/P')}</span>
+                            <span>${tel ? escapeHTML(tel) : 'Sin tel.'}</span>
+                        </div>
+                        <div class="m-unit-detail">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || '—')}</div>
+                        ${refTag}
+                        <div class="m-row-btns">
+                            ${tel ? `<button type="button" class="m-btn m-btn-wa m-btn-sm" data-cf-act="speech" data-id="${c.id}">💬 Enviar Speech WA</button>` : ''}
+                            ${tel ? `<a class="m-btn m-btn-soft m-btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>` : ''}
+                        </div>
+                        <div class="m-row-btns">
+                            ${st !== 'Confirmada'
+                                ? `<button type="button" class="m-btn m-btn-ok m-btn-sm" data-cf-act="confirmar" data-id="${c.id}">✅ Cliente Confirmó</button>`
+                                : `<button type="button" class="m-btn m-btn-soft m-btn-sm" data-cf-act="pendiente" data-id="${c.id}">↩ Quitar Confirm.</button>`}
+                            <button type="button" class="m-btn m-btn-soft m-btn-sm" data-cf-act="reagendar" data-id="${c.id}">📅 Reagendar</button>
+                            <button type="button" class="m-btn m-btn-err m-btn-sm" data-cf-act="cancelar" data-id="${c.id}">✕ Canceló</button>
+                        </div>
+                    </article>`;
+                }).join('')}
+        </div>
+    `;
+
+    root.querySelectorAll('[data-cf-act]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const cita = state.citas.find(c => c.id === btn.dataset.id);
+            if (!cita) return;
+            const act = btn.dataset.cfAct;
+
+            if (act === 'speech') {
+                const speech = generarSpeechConfirmacion(cita);
+                const url = construirUrlWhatsApp(cita.telefono, speech);
+                if (!url) { mostrarToast('Esta cita no tiene teléfono válido', 'err'); return; }
+                // Abrir WhatsApp directo en el mismo gesto del clic para evitar bloqueo de pop-up
+                const w = window.open(url, '_blank', 'noopener');
+                if (!w) window.location.href = url;
+                if ((cita.confirmacionStatus || 'Pendiente') === 'Pendiente') {
+                    try {
+                        await updateDoc(doc(db, 'citas', cita.id), {
+                            confirmacionStatus: 'Enviado',
+                            confirmacionEnviadaAt: new Date().toISOString()
+                        });
+                    } catch {}
+                }
+                mostrarToast('💬 Speech abierto en WhatsApp', 'ok');
+            } else if (act === 'confirmar') {
+                try {
+                    await updateDoc(doc(db, 'citas', cita.id), {
+                        confirmacionStatus: 'Confirmada',
+                        confirmacionAt: new Date().toISOString(),
+                        confirmacionPor: state.usuario || 'Citas'
+                    });
+                    mostrarToast('✅ Asistencia confirmada para mañana', 'ok');
+                } catch { mostrarToast('Error al confirmar', 'err'); }
+            } else if (act === 'pendiente') {
+                try {
+                    await updateDoc(doc(db, 'citas', cita.id), { confirmacionStatus: 'Pendiente' });
+                    mostrarToast('Marcada como pendiente', '');
+                } catch { mostrarToast('Error al actualizar', 'err'); }
+            } else if (act === 'reagendar') {
+                abrirHojaReagendar(cita.id, false, state);
+            } else if (act === 'cancelar') {
+                const motivo = await elegirOpcionHoja({
+                    titulo: `Cancelar cita · ${cita.nombreCliente}`,
+                    subtitulo: 'Se liberará este horario en la agenda',
+                    opciones: MOTIVOS_NOSHOW
+                });
+                if (!motivo) return;
+                try {
+                    await updateDoc(doc(db, 'citas', cita.id), {
+                        status: 'Cancelada',
+                        confirmacionStatus: 'Cancelada',
+                        motivoCancelacion: motivo,
+                        canceladaAt: new Date().toISOString()
+                    });
+                    mostrarToast('Cita cancelada · horario liberado', 'err');
+                } catch { mostrarToast('Error al cancelar', 'err'); }
+            }
+        });
+    });
+}
+
 function renderAgenda(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
     const hoy = hoyISO();
     const prox = proximoDiaLaboralISO();
     const lista = filtrarPorMarca(state.citas)
-        .filter(c => c.fecha === fechaAgenda && c.status !== 'No Show')
+        .filter(c => c.fecha === fechaAgenda && c.status !== 'No Show' && c.status !== 'Cancelada')
         .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
 
     root.innerHTML = `
@@ -287,14 +445,14 @@ function renderAgenda(root, ctx) {
                     const refTag = c.refaccionesStatus === 'Confirmada'
                         ? '<span class="m-badge st-terminado">✓ Ref. OK</span>'
                         : (c.refaccionesStatus === 'Rechazada' ? `<span class="m-badge st-noshow">✕ Falta: ${escapeHTML(c.refaccionesFaltante || 'pieza')}</span>` : '');
-                    return `<article class="m-unit-card b-info">
+                    return `<article class="m-unit-card ${c.confirmacionStatus === 'Confirmada' ? 'b-ok' : 'b-info'}">
                         <div class="m-unit-top">
                             <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
-                            <div style="display:flex; gap:4px;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)}</div>
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)}</div>
                         </div>
                         <div class="m-unit-meta">
                             <span>${escapeHTML(c.modelo || '')} · ${escapeHTML(c.placas || 'S/P')}</span>
-                            <span>…${escapeHTML((c.vin || '').slice(-6))}</span>
+                            <span>${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : `…${escapeHTML((c.vin || '').slice(-6))}`}</span>
                         </div>
                         <div class="m-unit-detail">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || '—')}</div>
                         ${refTag ? `<div>${refTag}</div>` : ''}
@@ -317,7 +475,7 @@ function renderPrepick(root, ctx) {
     const fechaObj = modoPrepick === 'hoy' ? hoyISO() : proximoDiaLaboralISO();
     const q = busquedaPrepick.trim().toLowerCase();
     const lista = filtrarPorMarca(state.citas)
-        .filter(c => c.fecha === fechaObj && c.status !== 'No Show')
+        .filter(c => c.fecha === fechaObj && c.status !== 'No Show' && c.status !== 'Cancelada')
         .filter(c => !q || `${c.nombreCliente || ''} ${c.vin || ''} ${c.modelo || ''}`.toLowerCase().includes(q))
         .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
 
@@ -343,11 +501,11 @@ function renderPrepick(root, ctx) {
                             <span>VIN …<strong>${escapeHTML((c.vin || '').slice(-6))}</strong></span>
                         </div>
                         <div class="m-muted">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || '')}</div>
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px;">
                             <span class="m-badge ${stRef === 'Confirmada' ? 'st-terminado' : (stRef === 'Rechazada' ? 'st-noshow' : 'st-agendada')}">
                                 ${stRef === 'Confirmada' ? '✓ Ref. Confirmada' : (stRef === 'Rechazada' ? '✕ Rechazada' : '⏳ Pendiente Ref.')}
                             </span>
-                            ${badgeEstatusHTML(c.status)}
+                            ${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : badgeEstatusHTML(c.status)}
                         </div>
                         ${c.refaccionesFaltante ? `<div style="color:var(--err); font-size:0.78rem; font-weight:700;">Falta: ${escapeHTML(c.refaccionesFaltante)}</div>` : ''}
                     </article>`;
@@ -420,7 +578,7 @@ function renderRescate(root, ctx) {
 function abrirHojaReagendar(docId, esNS, state) {
     const prox = proximoDiaLaboralISO();
     abrirHoja({
-        titulo: esNS ? 'Reagendar No Show' : 'Citar Regreso (Pieza Llegó)',
+        titulo: esNS ? 'Reagendar No Show' : 'Reprogramar Cita',
         bodyHTML: `
             <div class="m-stack">
                 <div class="m-field">
@@ -428,10 +586,10 @@ function abrirHojaReagendar(docId, esNS, state) {
                     <input type="date" id="rgFecha" class="m-input" min="${hoyISO()}" value="${prox}">
                 </div>
                 <div class="m-field">
-                    <label for="rgHora">Hora Disponible</label>
+                    <label for="rgHora">Hora Disponible (Agenda compartida)</label>
                     <select id="rgHora" class="m-select"></select>
                 </div>
-                <button type="button" id="rgOk" class="m-btn m-btn-dark m-btn-lg m-btn-full">✓ Confirmar Fecha</button>
+                <button type="button" id="rgOk" class="m-btn m-btn-dark m-btn-lg m-btn-full">✓ Confirmar Nueva Fecha</button>
             </div>`,
         onMount: (body) => {
             const fEl = body.querySelector('#rgFecha');
@@ -439,13 +597,15 @@ function abrirHojaReagendar(docId, esNS, state) {
             const cargarH = (f) => {
                 const slots = horariosParaFecha(f);
                 if (!slots.length) { hEl.innerHTML = '<option value="">Domingo cerrado</option>'; return; }
-                const ocupadas = new Set(state.citas.filter(c => c.id !== docId && c.fecha === f && c.status !== 'No Show' && c.status !== 'Cancelada').map(c => c.hora));
+                const ocupadas = mapaHorasOcupadas(state.citas, f, docId);
                 const ahora = new Date();
                 const esHoy = f === hoyISO();
                 const hNow = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
                 hEl.innerHTML = slots.map(h => {
-                    const dis = (esHoy && h <= hNow) || ocupadas.has(h);
-                    return `<option value="${h}" ${dis ? 'disabled' : ''}>${h}${dis ? ' — No disp.' : ' — Disponible'}</option>`;
+                    const pas = esHoy && h <= hNow;
+                    const marcaOcu = ocupadas.get(h);
+                    const dis = pas || Boolean(marcaOcu);
+                    return `<option value="${h}" ${dis ? 'disabled' : ''}>${h}${pas ? ' — Pasada' : (marcaOcu ? ` — Ocupada (${marcaOcu})` : ' — Disponible')}</option>`;
                 }).join('');
                 const first = [...hEl.options].find(o => !o.disabled);
                 if (first) hEl.value = first.value;
@@ -463,8 +623,8 @@ function abrirHojaReagendar(docId, esNS, state) {
                 btn.disabled = true;
                 try {
                     const payload = esNS
-                        ? { fecha: f, hora: h, status: 'Agendada', reagendado: true, tuvoNoShow: true, fechaReagendo: f }
-                        : { fecha: f, hora: h, status: 'Agendada', regresoPorPieza: true };
+                        ? { fecha: f, hora: h, status: 'Agendada', confirmacionStatus: 'Pendiente', reagendado: true, tuvoNoShow: true, fechaReagendo: f }
+                        : { fecha: f, hora: h, status: 'Agendada', confirmacionStatus: 'Pendiente', regresoPorPieza: true };
                     await updateDoc(doc(db, 'citas', docId), payload);
                     cerrarHoja();
                     mostrarToast('✓ Cita reprogramada', 'ok');

@@ -244,6 +244,7 @@ const TABS_POR_MODULO = {
     ],
     CITAS: [
         { id: 'nueva', ico: '➕', lbl: 'Agendar' },
+        { id: 'confirmar', ico: '✅', lbl: 'Confirm.' },
         { id: 'agenda', ico: '📅', lbl: 'Agenda' },
         { id: 'prepick', ico: '📋', lbl: 'Pre-pick' },
         { id: 'rescate', ico: '🔄', lbl: 'Rescate' }
@@ -302,13 +303,19 @@ function calcularBadges() {
     const sleeping = abiertas.filter(c => c.fecha && c.fecha < hoy).length;
     const nsAct = baseCitas.filter(c => c.status === 'No Show').length;
     const piezaL = baseCitas.filter(c => c.status === 'Pieza Llegó').length;
-    const prepPend = baseCitas.filter(c => c.fecha === prox && c.status !== 'No Show' && (!c.refaccionesStatus || c.refaccionesStatus === 'Pendiente')).length;
+    const confirmPend = baseCitas.filter(c =>
+        c.fecha === prox &&
+        c.status === 'Agendada' &&
+        c.confirmacionStatus !== 'Confirmada'
+    ).length;
+    const prepPend = baseCitas.filter(c => c.fecha === prox && c.status !== 'No Show' && c.status !== 'Cancelada' && (!c.refaccionesStatus || c.refaccionesStatus === 'Pendiente')).length;
     const presPend = filtrarPorMarca(state.presupuestos).filter(p => ['Solicitado', 'Cotizado'].includes(p.estatus)).length;
     const enBahia = baseCitas.filter(c => ['Recepcionado', 'En Trabajo', 'Detenido', 'Esperando Refacción', 'Esperando Autorización'].includes(c.status)).length;
     const termHoy = filtrarPorMarca(state.kpiTaller).filter(k => k.fecha === hoy).length;
 
     return {
         liderOrdenes: sleeping,
+        citasConfirmar: confirmPend,
         rescate: nsAct + piezaL,
         asesorOrdenes: sleeping,
         refPrepick: prepPend,
@@ -345,6 +352,7 @@ function actualizarHeaderYNav() {
     const badges = calcularBadges();
     const badgePorTab = (mod, tabId) => {
         if (mod === 'LIDER' && tabId === 'ordenes') return badges.liderOrdenes;
+        if (mod === 'CITAS' && tabId === 'confirmar') return badges.citasConfirmar;
         if (mod === 'CITAS' && tabId === 'rescate') return badges.rescate;
         if (mod === 'ASESOR' && tabId === 'ordenes') return badges.asesorOrdenes;
         if (mod === 'REFACCIONES' && tabId === 'prepick') return badges.refPrepick;

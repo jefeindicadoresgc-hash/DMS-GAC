@@ -4,7 +4,7 @@ import { catalogoServicios } from '../catalogo.js';
 import {
     ESTATUS_ABIERTOS_TALLER, MOTIVOS_NOSHOW, hoyISO, proximoDiaLaboralISO,
     diffDiasCalendario, fmtFechaCorta, fmtMinutosCorto, escapeHTML, mxnFormat,
-    badgeMarcaHTML, badgeEstatusHTML, renderStepperHTML, previsualizarFolioOrdenSiguiente,
+    badgeMarcaHTML, badgeEstatusHTML, badgeConfirmacionHTML, renderStepperHTML, previsualizarFolioOrdenSiguiente,
     confirmarConsecutivoFolio, generarFolioOrdenSiguiente, construirPatchCambioEstatus,
     sanitizarTelefono, construirUrlWhatsApp, copiarTexto, iniciarDictadoVoz,
     abrirHoja, cerrarHoja, confirmarAccion, elegirOpcionHoja, pedirTextoHoja, mostrarToast
@@ -30,7 +30,7 @@ function renderRecepcion(root, ctx) {
     const prox = proximoDiaLaboralISO();
     const q = busquedaRec.trim().toLowerCase();
 
-    let lista = filtrarPorMarca(state.citas);
+    let lista = filtrarPorMarca(state.citas).filter(c => c.status !== 'Cancelada');
     if (q) {
         lista = lista.filter(c => `${c.nombreCliente || ''} ${c.vin || ''} ${c.placas || ''} ${c.numeroOrden || ''} ${c.modelo || ''}`.toLowerCase().includes(q))
             .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
@@ -52,7 +52,7 @@ function renderRecepcion(root, ctx) {
             ${lista.length === 0
                 ? '<div class="m-card m-muted" style="text-align:center;">Sin citas para mostrar.</div>'
                 : lista.map(c => {
-                    const clsB = c.status === 'No Show' ? 'b-err' : (c.status === 'Agendada' ? 'b-info' : (c.status === 'Terminado' || c.status === 'Entregado' ? 'b-ok' : 'b-warn'));
+                    const clsB = c.status === 'No Show' ? 'b-err' : (c.status === 'Agendada' ? (c.confirmacionStatus === 'Confirmada' ? 'b-ok' : 'b-info') : (c.status === 'Terminado' || c.status === 'Entregado' ? 'b-ok' : 'b-warn'));
                     const refTag = c.refaccionesStatus === 'Confirmada'
                         ? '<span class="m-badge st-terminado">✓ Ref. OK</span>'
                         : (c.refaccionesStatus === 'Rechazada' ? `<span class="m-badge st-noshow">✕ Falta pieza</span>` : '');
@@ -67,14 +67,17 @@ function renderRecepcion(root, ctx) {
                     return `<article class="m-unit-card ${clsB}">
                         <div class="m-unit-top">
                             <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
-                            <div style="display:flex; gap:4px;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)}</div>
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)}</div>
                         </div>
                         <div class="m-unit-meta">
                             <span><strong>${escapeHTML(c.modelo || '')}</strong> · ${escapeHTML(c.placas || 'S/P')}</span>
                             <span>${c.numeroOrden ? `<strong>${escapeHTML(c.numeroOrden)}</strong>` : `…${escapeHTML((c.vin || '').slice(-6))}`}</span>
                         </div>
                         <div class="m-unit-detail">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || 'Sin detalle')}</div>
-                        ${refTag ? `<div>${refTag}</div>` : ''}
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            ${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : ''}
+                            ${refTag}
+                        </div>
                         ${acciones}
                     </article>`;
                 }).join('')}
@@ -102,6 +105,8 @@ function renderOrdenes(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
     const hoy = hoyISO();
     const mesPref = hoy.slice(0, 7);
+    const asesoresAct = (state.personal?.asesores || []).filter(a => a.activo !== false);
+    const mostrarToggleMias = state.esClavePersonal && asesoresAct.length > 1;
 
     let lista = filtrarPorMarca(state.citas);
     if (filtroOrd === 'ABIERTAS') lista = lista.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status));
@@ -109,7 +114,7 @@ function renderOrdenes(root, ctx) {
     else if (filtroOrd === 'ESPERA') lista = lista.filter(c => ['Esperando Refacción', 'Pieza Llegó', 'Esperando Autorización'].includes(c.status));
     else if (filtroOrd === 'ENTREGADAS') lista = lista.filter(c => c.status === 'Entregado' && String(c.fechaEntrega || c.fecha || '').startsWith(mesPref));
 
-    if (state.esClavePersonal && state.soloMiasAsesor && state.usuario) {
+    if (mostrarToggleMias && state.soloMiasAsesor && state.usuario) {
         lista = lista.filter(c => !c.asesorNombre || c.asesorNombre === state.usuario);
     }
 
@@ -118,7 +123,7 @@ function renderOrdenes(root, ctx) {
     lista.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
 
     root.innerHTML = `
-        ${state.esClavePersonal ? `<div class="m-pill-row">
+        ${mostrarToggleMias ? `<div class="m-pill-row">
             <button type="button" class="m-chip ${!state.soloMiasAsesor ? 'activa' : ''}" id="asTodoBtn">Todo el Taller</button>
             <button type="button" class="m-chip ${state.soloMiasAsesor ? 'activa' : ''}" id="asMiasBtn">Mis Órdenes (${escapeHTML(state.usuario)})</button>
         </div>` : ''}
@@ -169,6 +174,8 @@ async function abrirHojaRecepcion(cita, ctx) {
     const folioSug = cita.numeroOrden || await previsualizarFolioOrdenSiguiente(cita.marca);
     const asesores = (state.personal?.asesores || []).filter(a => a.activo !== false);
     const tecnicos = (state.personal?.tecnicos || []).filter(t => t.activo !== false);
+    const asesorDefault = (asesores.length === 1) ? asesores[0].nombre : (state.usuario || asesores[0]?.nombre || 'Asesor Postventa');
+    const tecDefault = cita.tecnicoNombre || (tecnicos.length === 1 ? tecnicos[0].nombre : '');
 
     abrirHoja({
         titulo: 'Recepcionar y Abrir Orden',
@@ -190,15 +197,15 @@ async function abrirHojaRecepcion(cita, ctx) {
                 <div class="m-field">
                     <label for="mrAsesor">Asesor Responsable *</label>
                     <select id="mrAsesor" class="m-select" required>
-                        ${!asesores.some(a => a.nombre === state.usuario) && state.usuario ? `<option value="${escapeHTML(state.usuario)}" selected>${escapeHTML(state.usuario)}</option>` : ''}
-                        ${asesores.map(a => `<option value="${escapeHTML(a.nombre)}" ${a.nombre === state.usuario ? 'selected' : ''}>${escapeHTML(a.nombre)}</option>`).join('')}
+                        ${!asesores.some(a => a.nombre === asesorDefault) && asesorDefault ? `<option value="${escapeHTML(asesorDefault)}" selected>${escapeHTML(asesorDefault)}</option>` : ''}
+                        ${asesores.map(a => `<option value="${escapeHTML(a.nombre)}" ${a.nombre === asesorDefault ? 'selected' : ''}>${escapeHTML(a.nombre)}</option>`).join('')}
                     </select>
                 </div>
                 <div class="m-field">
                     <label for="mrTecnico">Técnico Asignado</label>
                     <select id="mrTecnico" class="m-select">
-                        <option value="">Libre (Cualquier bahía)</option>
-                        ${tecnicos.map(t => `<option value="${escapeHTML(t.nombre)}">${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('')}
+                        ${tecnicos.length !== 1 ? '<option value="">Libre (Cualquier bahía)</option>' : ''}
+                        ${tecnicos.map(t => `<option value="${escapeHTML(t.nombre)}" ${t.nombre === tecDefault ? 'selected' : ''}>${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('')}
                     </select>
                 </div>
                 <div class="m-field">
@@ -484,6 +491,10 @@ function renderSinCita(root, ctx) {
         try {
             const marca = selM.value;
             const numeroOrden = await generarFolioOrdenSiguiente(marca);
+            const asesoresAct = (state.personal?.asesores || []).filter(a => a.activo !== false);
+            const tecnicosAct = (state.personal?.tecnicos || []).filter(t => t.activo !== false);
+            const asesorFinal = asesoresAct.length === 1 ? asesoresAct[0].nombre : (state.usuario || 'Asesor Postventa');
+            const tecnicoFinal = tecnicosAct.length === 1 ? tecnicosAct[0].nombre : '';
             const ahora = new Date();
             const hora = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
             await addDoc(collection(db, 'citas'), {
@@ -493,7 +504,7 @@ function renderSinCita(root, ctx) {
                 telefono: sanitizarTelefono(root.querySelector('#scTel').value),
                 kmActual: Number(root.querySelector('#scKm').value) || 0,
                 etiquetas: etq, esGarantia: esGar, detalle: root.querySelector('#scDet').value.trim(),
-                numeroOrden, asesorNombre: state.usuario || 'Asesor', fecha: hoyISO(), hora,
+                numeroOrden, asesorNombre: asesorFinal, tecnicoNombre: tecnicoFinal, fecha: hoyISO(), hora,
                 origen: esGar ? 'GARANTIA' : 'SIN_CITA', status: 'Recepcionado', refaccionesStatus: 'Pendiente',
                 horaRecepcion: ahora.toISOString(), timestamp: ahora.toISOString()
             });

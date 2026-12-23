@@ -4,7 +4,7 @@ import {
     ESTATUS_ABIERTOS_TALLER, CLAVES_RESERVADAS, hoyISO, proximoDiaLaboralISO,
     diffDiasCalendario, fmtFechaCorta, fmtMinutosCorto, escapeHTML, mxnFormat,
     badgeMarcaHTML, badgeEstatusHTML, renderStepperHTML, construirPatchCambioEstatus,
-    sanitizarTelefono, construirUrlWhatsApp, copiarTexto, iniciarDictadoVoz,
+    sanitizarTelefono, construirUrlWhatsApp, copiarTexto, iniciarDictadoVoz, esHoraConfirmacion3PM,
     guardarConfigPersonal, abrirHoja, cerrarHoja, confirmarAccion, mostrarToast
 } from '../core.js';
 
@@ -27,7 +27,7 @@ function renderPulso(root, ctx) {
     const metaNS = Number(state.personal?.metaNoShowPct) || 5;
 
     const citas = filtrarPorMarca(state.citas);
-    const citasHoy = citas.filter(c => c.fecha === hoy && c.origen !== 'SIN_CITA');
+    const citasHoy = citas.filter(c => c.fecha === hoy && c.status !== 'Cancelada' && c.origen !== 'SIN_CITA');
     const citasHoyRec = citasHoy.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status) || c.status === 'Entregado');
     const abiertas = citas.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status));
     const enTrabajo = abiertas.filter(c => c.status === 'En Trabajo');
@@ -38,18 +38,33 @@ function renderPulso(root, ctx) {
         .map(c => ({ ...c, diasEst: diffDiasCalendario(c.fecha, hoy) }))
         .sort((a, b) => b.diasEst - a.diasEst);
 
-    const mesProg = citas.filter(c => String(c.fecha || '').startsWith(mesPref) && c.fecha <= hoy && c.origen !== 'SIN_CITA');
+    const mesProg = citas.filter(c => String(c.fecha || '').startsWith(mesPref) && c.fecha <= hoy && c.status !== 'Cancelada' && c.origen !== 'SIN_CITA');
     const mesNS = mesProg.filter(c => c.status === 'No Show' || c.tuvoNoShow);
     const pctNS = mesProg.length ? (mesNS.length / mesProg.length) * 100 : 0;
 
     const vpMes = filtrarPorMarca(state.ventasPerdidas).filter(v => String(v.fecha || '').startsWith(mesPref));
     const montoVP = vpMes.reduce((s, v) => s + (Number(v.monto) || 0), 0);
 
+    const proxAgendadas = citas.filter(c => c.fecha === prox && c.status === 'Agendada');
+    const proxPendConf = proxAgendadas.filter(c => c.confirmacionStatus !== 'Confirmada');
+    const pendGAC = proxPendConf.filter(c => c.marca === 'GAC').length;
+    const pendGWM = proxPendConf.filter(c => c.marca === 'GWM').length;
+
     const prepRech = citas.filter(c => (c.fecha === hoy || c.fecha === prox) && c.refaccionesStatus === 'Rechazada');
     const califBajas = citas.filter(c => String(c.fechaEntrega || c.fecha || '').startsWith(mesPref) && ['Regular', 'Malo'].includes(c.calificacionCliente));
     const nsPend = citas.filter(c => c.status === 'No Show');
 
     const alertas = [];
+    if (proxPendConf.length > 0) {
+        const es3pm = esHoraConfirmacion3PM();
+        alertas.push({
+            tipo: es3pm ? 'err' : 'warn',
+            ico: '🕒',
+            tit: `${proxPendConf.length} cita(s) de mañana sin confirmar (${fmtFechaCorta(prox)})`,
+            sub: `${es3pm ? 'Confirmación 3:00 PM pendiente' : 'Por confirmar a las 3:00 PM'} · GAC: ${pendGAC} · GWM: ${pendGWM}`,
+            act: 'go_confirmar'
+        });
+    }
     if (sleeping.length) {
         alertas.push({ tipo: 'err', ico: '🔴', tit: `${sleeping.length} unidad(es) Sleeping Over (≥ 1 día)`, sub: `Máximo ${sleeping[0].diasEst} día(s) en taller`, act: 'go_sleeping' });
     }
@@ -95,9 +110,9 @@ function renderPulso(root, ctx) {
                 <div class="m-kpi-sub">${mesNS.length} de ${mesProg.length} citas (meta ${metaNS}%)</div>
             </div>
             <div class="m-kpi">
-                <div class="m-kpi-lbl">Ventas Perdidas Mes</div>
-                <div class="m-kpi-val">${mxnFormat.format(montoVP)}</div>
-                <div class="m-kpi-sub">${vpMes.length} registro(s)</div>
+                <div class="m-kpi-lbl">Confirm. Mañana</div>
+                <div class="m-kpi-val" style="color:${proxPendConf.length === 0 ? 'var(--ok)' : 'var(--warn)'};">${proxAgendadas.length - proxPendConf.length}/${proxAgendadas.length}</div>
+                <div class="m-kpi-sub">VP Mes: ${mxnFormat.format(montoVP)}</div>
             </div>
         </div>
 
@@ -165,7 +180,8 @@ function renderPulso(root, ctx) {
     root.querySelectorAll('[data-alerta]').forEach(btn => {
         btn.addEventListener('click', () => {
             const act = btn.dataset.alerta;
-            if (act === 'go_sleeping') { filtroOrd = 'SLEEPING'; ctx.cambiarTab('ordenes'); }
+            if (act === 'go_confirmar') { ctx.navegarModulo('CITAS', 'confirmar'); }
+            else if (act === 'go_sleeping') { filtroOrd = 'SLEEPING'; ctx.cambiarTab('ordenes'); }
             else if (act === 'go_espera') { filtroOrd = 'ESPERA'; ctx.cambiarTab('ordenes'); }
             else if (act === 'go_abiertas') { filtroOrd = 'ABIERTAS'; ctx.cambiarTab('ordenes'); }
             else if (act === 'go_noshow') { filtroOrd = 'NOSHOW'; ctx.cambiarTab('ordenes'); }

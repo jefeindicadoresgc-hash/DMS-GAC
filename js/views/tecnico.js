@@ -15,10 +15,16 @@ export function renderTecnicoView(root, ctx) {
 function renderBahia(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
     const tecnicos = (state.personal?.tecnicos || []).filter(t => t.activo !== false);
+    if (tecnicos.length === 1 && !state.usuario) {
+        state.usuario = tecnicos[0].nombre;
+        state.bahia = tecnicos[0].bahia || 'Bahía 1';
+        localStorage.setItem('dms_usuario', state.usuario);
+        localStorage.setItem('dms_bahia', state.bahia);
+    }
     const estados = ['Recepcionado', 'En Trabajo', 'Detenido', 'Esperando Refacción', 'Esperando Autorización'];
 
     let activas = filtrarPorMarca(state.citas).filter(c => estados.includes(c.status));
-    if (state.esClavePersonal && state.soloMiasTecnico && state.usuario) {
+    if (state.esClavePersonal && tecnicos.length > 1 && state.soloMiasTecnico && state.usuario) {
         activas = activas.filter(c => !c.tecnicoNombre || c.tecnicoNombre === state.usuario);
     }
     activas.sort((a, b) => {
@@ -27,7 +33,7 @@ function renderBahia(root, ctx) {
     });
 
     root.innerHTML = `
-        ${!state.esClavePersonal ? `<div class="m-card" style="padding:10px 12px;">
+        ${!state.esClavePersonal && tecnicos.length > 1 ? `<div class="m-card" style="padding:10px 12px;">
             <div class="m-field">
                 <label for="tecSelActivo">¿Quién trabaja en esta bahía?</label>
                 <select id="tecSelActivo" class="m-select">
@@ -35,10 +41,10 @@ function renderBahia(root, ctx) {
                     ${tecnicos.map(t => `<option value="${escapeHTML(t.nombre)}" data-bahia="${escapeHTML(t.bahia || 'Bahía 1')}" ${t.nombre === state.usuario ? 'selected' : ''}>${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('')}
                 </select>
             </div>
-        </div>` : `<div class="m-pill-row">
+        </div>` : (state.esClavePersonal && tecnicos.length > 1 ? `<div class="m-pill-row">
             <button type="button" class="m-chip ${!state.soloMiasTecnico ? 'activa' : ''}" id="tecTodoBtn">Todas las Bahías</button>
             <button type="button" class="m-chip ${state.soloMiasTecnico ? 'activa' : ''}" id="tecMiasBtn">Mis Unidades (${escapeHTML(state.usuario)})</button>
-        </div>`}
+        </div>` : '')}
 
         <div class="m-kpi-grid cols-3">
             <div class="m-kpi"><div class="m-kpi-lbl">Trabajando</div><div class="m-kpi-val" style="color:var(--warn);">${activas.filter(c => c.status === 'En Trabajo').length}</div></div>

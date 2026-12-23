@@ -19,7 +19,7 @@ function renderPrepickRef(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
     const prox = proximoDiaLaboralISO();
     const citasProx = filtrarPorMarca(state.citas)
-        .filter(c => c.fecha === prox && c.status !== 'No Show')
+        .filter(c => c.fecha === prox && c.status !== 'No Show' && c.status !== 'Cancelada')
         .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
 
     root.innerHTML = `

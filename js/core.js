@@ -3,12 +3,10 @@ import { db, doc, getDoc, setDoc, onSnapshot } from './firebase.js';
 
 export const PERSONAL_DEFAULT = {
     asesores: [
-        { id: 'ase_1', nombre: 'Asesor 1', clave: 'ASE1', activo: true },
-        { id: 'ase_2', nombre: 'Asesor 2', clave: 'ASE2', activo: true }
+        { id: 'ase_1', nombre: 'Asesor Postventa', clave: 'ASE1', activo: true }
     ],
     tecnicos: [
-        { id: 'tec_1', nombre: 'Técnico 1', clave: 'TEC1', bahia: 'Bahía 1', activo: true },
-        { id: 'tec_2', nombre: 'Técnico 2', clave: 'TEC2', bahia: 'Bahía 2', activo: true }
+        { id: 'tec_1', nombre: 'Técnico Postventa', clave: 'TEC1', bahia: 'Bahía 1', activo: true }
     ],
     rangoIdealCitas: { min: 4, max: 10 },
     metaNoShowPct: 5
@@ -194,6 +192,45 @@ export function construirUrlWhatsApp(telefono, mensaje = '') {
     if (!limpio) return '';
     const base = `https://wa.me/52${limpio}`;
     return mensaje ? `${base}?text=${encodeURIComponent(mensaje)}` : base;
+}
+
+export function fmtFechaLarga(iso) {
+    const dt = parseISOFecha(iso);
+    if (!dt) return String(iso || '');
+    return dt.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export function esHoraConfirmacion3PM() {
+    return new Date().getHours() >= 15;
+}
+
+export function badgeConfirmacionHTML(cita) {
+    const st = cita?.confirmacionStatus || 'Pendiente';
+    if (st === 'Confirmada') return '<span class="m-badge st-terminado">✅ Confirmada</span>';
+    if (st === 'Enviado') return '<span class="m-badge st-recep">📨 WA Enviado</span>';
+    if (st === 'Cancelada') return '<span class="m-badge st-noshow">❌ Cancelada</span>';
+    return '<span class="m-badge st-agendada">⏳ Por confirmar</span>';
+}
+
+export function generarSpeechConfirmacion(cita) {
+    const marcaTxt = String(cita?.marca || 'GAC').toUpperCase() === 'GWM' ? 'GWM Coatzacoalcos' : 'GAC Motor Coatzacoalcos';
+    const cliente = cita?.nombreCliente || 'Cliente';
+    const modelo = cita?.modelo || 'su unidad';
+    const servicio = cita?.detalle || 'servicio de mantenimiento';
+    const fechaTxt = fmtFechaLarga(cita?.fecha);
+    const hora = cita?.hora || '';
+    const costo = Number(cita?.precioServicio) > 0 ? `\n💰 *Estimado:* ${mxnFormat.format(cita.precioServicio)} MXN` : '';
+
+    return `Hola *${cliente}*, te saludamos de *${marcaTxt}* 👋\n\n` +
+        `Nos comunicamos para *confirmar tu cita de servicio* para el día de mañana:\n` +
+        `🚗 *Vehículo:* ${modelo}\n` +
+        `🔧 *Servicio:* ${servicio}\n` +
+        `📅 *Fecha:* ${fechaTxt}\n` +
+        `⏰ *Hora:* ${hora} hrs${costo}\n\n` +
+        `📌 *Recomendaciones importantes:*\n` +
+        `• Te sugerimos llegar *10 minutos antes* de tu cita.\n` +
+        `• Por favor trae tu *póliza de servicio* y *tarjeta de circulación*.\n\n` +
+        `Por favor respóndenos con la palabra *CONFIRMO* para asegurar tu lugar, o avísanos si necesitas reagendar. ¡Te esperamos!`;
 }
 
 export function construirPatchCambioEstatus(cita, nuevoStatus) {
