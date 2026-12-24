@@ -1,6 +1,9 @@
 // js/views/citas.js — Perfil CITAS BDC Móvil (Agendar, Confirmación 3 PM con Speech WA, Agenda, Pre-picking y Rescate)
 import { db, collection, addDoc, doc, updateDoc } from '../firebase.js';
-import { catalogoServicios, obtenerPrecioServicio } from '../catalogo.js';
+import {
+    catalogoServicios, obtenerPrecioServicio, obtenerPreciosServicio,
+    obtenerKmsModelo, obtenerPaquetesMarca, obtenerPaqueteDefault, nombrePaqueteServicio
+} from '../catalogo.js';
 import {
     MOTIVOS_NOSHOW, hoyISO, proximoDiaLaboralISO, horariosParaFecha, parseISOFecha, diffDiasCalendario,
     fmtFechaCorta, fmtFechaLarga, escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML,
@@ -110,6 +113,11 @@ function renderNuevaCita(root, ctx) {
                 <select id="mcKm" class="m-select"></select>
             </div>
 
+            <div class="m-field oculto" id="mcBoxPaquete">
+                <label>Paquete de Servicio *</label>
+                <div class="m-pkg-grid" id="mcPkgGrid"></div>
+            </div>
+
             <div class="m-field oculto" id="mcBoxDesc">
                 <label for="mcDesc">Falla / Trabajo Solicitado *</label>
                 <textarea id="mcDesc" class="m-textarea" placeholder="Describe lo que reporta el cliente..."></textarea>
@@ -144,6 +152,8 @@ function renderNuevaCita(root, ctx) {
     const chkD = root.querySelector('#mcDiag');
     const chkG = root.querySelector('#mcGar');
     const boxKm = root.querySelector('#mcBoxKm');
+    const boxPaq = root.querySelector('#mcBoxPaquete');
+    const pkgGrid = root.querySelector('#mcPkgGrid');
     const boxDesc = root.querySelector('#mcBoxDesc');
     const txtDesc = root.querySelector('#mcDesc');
     const precioBox = root.querySelector('#mcPrecioBox');
@@ -153,29 +163,73 @@ function renderNuevaCita(root, ctx) {
     const lblVin = root.querySelector('#mcVinCnt');
     const inpTel = root.querySelector('#mcTel');
 
+    let paqueteSel = obtenerPaqueteDefault(marcaIni) || 'paquete2';
+
+    const poblarKms = (m, mod) => {
+        const prev = selKm.value;
+        const lista = obtenerKmsModelo(m, mod);
+        selKm.innerHTML = '<option value="">Seleccione kilometraje...</option>' +
+            lista.map(k => `<option value="${k.km}">${escapeHTML(k.etiqueta)}</option>`).join('');
+        if (prev && lista.some(k => String(k.km) === String(prev))) selKm.value = prev;
+    };
+
     const poblarCat = (m) => {
         const cat = catalogoServicios[m] || catalogoServicios.GAC;
         selMod.innerHTML = '<option value="">Seleccione modelo...</option>' + cat.modelos.map(x => `<option value="${escapeHTML(x)}">${escapeHTML(x)}</option>`).join('');
-        selKm.innerHTML = '<option value="">Seleccione kilometraje...</option>' + cat.kms.map(k => `<option value="${k}">${k.toLocaleString()} KM</option>`).join('');
+        paqueteSel = obtenerPaqueteDefault(m) || 'paquete2';
+        poblarKms(m, '');
         evalForm();
     };
 
     const evalForm = () => {
         const isM = chkM.checked;
         const pideD = chkR.checked || chkD.checked || chkG.checked;
+        const marca = selMarca.value;
+        const modelo = selMod.value;
+        const km = Number(selKm.value) || 0;
+        const paquetes = obtenerPaquetesMarca(marca);
+
         boxKm.classList.toggle('oculto', !isM);
         selKm.required = isM;
         boxDesc.classList.toggle('oculto', !pideD);
         txtDesc.required = pideD;
 
+        const preciosObj = (isM && modelo && km) ? obtenerPreciosServicio(marca, modelo, km) : null;
+        const mostrarPaquetes = isM && paquetes.length > 1 && preciosObj && preciosObj.paquete1 != null && preciosObj.paquete2 != null;
+        boxPaq.classList.toggle('oculto', !mostrarPaquetes);
+
+        if (mostrarPaquetes) {
+            if (!paquetes.some(pq => pq.id === paqueteSel)) {
+                paqueteSel = obtenerPaqueteDefault(marca) || paquetes[paquetes.length - 1].id;
+            }
+            pkgGrid.innerHTML = paquetes.map(pq => {
+                const activo = pq.id === paqueteSel;
+                const val = Number(preciosObj[pq.id]) || 0;
+                return `<button type="button" class="m-pkg-card ${activo ? 'activa' : ''}" data-pkg="${pq.id}">
+                    <span class="pkg-top"><span>${escapeHTML(pq.nombre)}</span><span>${activo ? '✓' : ''}</span></span>
+                    <span class="pkg-price">${mxnFormat.format(val)}</span>
+                </button>`;
+            }).join('');
+        } else {
+            pkgGrid.innerHTML = '';
+        }
+
         if (!isM && !pideD) { precioBox.classList.add('oculto'); return; }
         precioBox.classList.remove('oculto');
-        const p = (isM && selMod.value && selKm.value) ? obtenerPrecioServicio(selMarca.value, selMod.value, Number(selKm.value)) : 0;
+        const p = (isM && modelo && km) ? obtenerPrecioServicio(marca, modelo, km, paqueteSel) : 0;
+        const lblPaq = mostrarPaquetes ? ` · ${nombrePaqueteServicio(marca, paqueteSel)}` : '';
         if (chkG.checked && !isM) precioBox.innerHTML = 'Estimado: <strong>Garantía ($0 sujeto a dictamen)</strong>';
-        else if (p > 0 && pideD) precioBox.innerHTML = `Estimado: <strong>${mxnFormat.format(p)} + Revisión</strong>`;
-        else if (p > 0) precioBox.innerHTML = `Estimado: <strong>${mxnFormat.format(p)} MXN</strong>`;
+        else if (p > 0 && pideD) precioBox.innerHTML = `Estimado${escapeHTML(lblPaq)}: <strong>${mxnFormat.format(p)} + Revisión</strong>`;
+        else if (p > 0) precioBox.innerHTML = `Estimado${escapeHTML(lblPaq)}: <strong>${mxnFormat.format(p)} MXN</strong>`;
         else precioBox.innerHTML = 'Estimado: <strong>Por definir en revisión técnica</strong>';
     };
+
+    pkgGrid.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-pkg]');
+        if (!btn) return;
+        paqueteSel = btn.dataset.pkg;
+        evalForm();
+    });
 
     const poblarHoras = (fStr) => {
         const slots = horariosParaFecha(fStr);
@@ -195,7 +249,8 @@ function renderNuevaCita(root, ctx) {
     };
 
     selMarca.addEventListener('change', () => poblarCat(selMarca.value));
-    [chkM, chkR, chkD, chkG, selMod, selKm].forEach(el => el.addEventListener('change', evalForm));
+    selMod.addEventListener('change', () => { poblarKms(selMarca.value, selMod.value); evalForm(); });
+    [chkM, chkR, chkD, chkG, selKm].forEach(el => el.addEventListener('change', evalForm));
     inpFecha.addEventListener('change', () => poblarHoras(inpFecha.value));
 
     inpVin.addEventListener('input', () => {
@@ -249,16 +304,26 @@ function renderNuevaCita(root, ctx) {
         const metodoPago = root.querySelector('#mcPago').value;
 
         let precio = 0;
+        let paqId = '';
+        let paqNombre = '';
         const etiquetas = [];
         const detalles = [];
-        if (chkM.checked) { precio = obtenerPrecioServicio(marca, modelo, km); etiquetas.push('🟢'); detalles.push(`Mant. ${km.toLocaleString()} km`); }
+        if (chkM.checked) {
+            const tienePaquetes = obtenerPaquetesMarca(marca).length > 1;
+            paqId = tienePaquetes ? (paqueteSel || obtenerPaqueteDefault(marca)) : '';
+            paqNombre = paqId ? nombrePaqueteServicio(marca, paqId) : '';
+            precio = obtenerPrecioServicio(marca, modelo, km, paqId);
+            etiquetas.push('🟢');
+            detalles.push(paqNombre ? `Mant. ${km.toLocaleString()} km · ${paqNombre}` : `Mant. ${km.toLocaleString()} km`);
+        }
         if (chkR.checked) etiquetas.push('🟡');
         if (chkD.checked) etiquetas.push('🔴');
         if (chkG.checked) detalles.push('Garantía');
         if (txtDesc.value.trim()) detalles.push(txtDesc.value.trim());
 
         const nuevaCita = {
-            marca, modelo, kmServicio: km, nombreCliente: cliente, vin, placas, telefono,
+            marca, modelo, kmServicio: km, paqueteServicioId: paqId, paqueteServicio: paqNombre,
+            nombreCliente: cliente, vin, placas, telefono,
             etiquetas, esGarantia: chkG.checked, detalle: detalles.join(' | '),
             precioServicio: precio, costoExtra: chkR.checked || chkD.checked,
             fecha: fSel, hora: hSel, metodoPago, requiereFactura: 'No', datosFacturacion: '',

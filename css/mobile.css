@@ -924,3 +924,50 @@ input[type="checkbox"] {
 .m-module-tile .m-ico { font-size: 1.65rem; }
 .m-module-tile strong { font-size: 0.94rem; }
 .m-module-tile span { font-size: 0.76rem; color: var(--muted); }
+
+/* ================= SELECTOR DE PAQUETES GAC (LADO A LADO) ================= */
+.m-pkg-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.m-pkg-card {
+    border: 1.5px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 14px;
+    padding: 11px 10px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.m-pkg-card .pkg-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--muted);
+}
+.m-pkg-card .pkg-price {
+    font-size: 1.05rem;
+    font-weight: 900;
+    color: var(--ink);
+}
+.m-pkg-card.activa {
+    border-color: var(--ok);
+    background: var(--ok-bg);
+    box-shadow: 0 0 0 1px var(--ok);
+}
+.m-pkg-card.activa .pkg-top {
+    color: var(--ok);
+}
+.m-pkg-card.activa .pkg-price {
+    color: var(--ok);
+}
+
