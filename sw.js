@@ -1,5 +1,5 @@
 // sw.js — Service Worker offline-first para DMS-GAC Móvil (datos celulares / señal débil)
-const CACHE_NAME = 'dms-gac-movil-v3-1-2';
+const CACHE_NAME = 'dms-gac-movil-v3-2-0';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -11,6 +11,7 @@ const APP_SHELL = [
   '/js/firebase.js',
   '/js/catalogo.js',
   '/js/core.js',
+  '/js/editar-cita.js',
   '/js/app.js',
   '/js/views/lider.js',
   '/js/views/citas.js',

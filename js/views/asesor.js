@@ -1,5 +1,6 @@
 // js/views/asesor.js — Perfil ASESOR Móvil (Recepción, Órdenes con filtro Mis Unidades/Todo, Sin Cita y Ventas Perdidas)
 import { db, collection, doc, updateDoc, addDoc, getDoc } from '../firebase.js';
+import { abrirHojaEditarCita } from '../editar-cita.js';
 import { catalogoServicios } from '../catalogo.js';
 import {
     ESTATUS_ABIERTOS_TALLER, MOTIVOS_NOSHOW, hoyISO, proximoDiaLaboralISO,
@@ -26,6 +27,7 @@ export function renderAsesorView(root, ctx) {
 
 function renderRecepcion(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
+    const esLider = state.rol === 'LIDER';
     const hoy = hoyISO();
     const prox = proximoDiaLaboralISO();
     const q = busquedaRec.trim().toLowerCase();
@@ -56,14 +58,22 @@ function renderRecepcion(root, ctx) {
                     const refTag = c.refaccionesStatus === 'Confirmada'
                         ? '<span class="m-badge st-terminado">✓ Ref. OK</span>'
                         : (c.refaccionesStatus === 'Rechazada' ? `<span class="m-badge st-noshow">✕ Falta pieza</span>` : '');
+                    const btnEdit = esLider ? `<button type="button" class="m-btn m-btn-soft m-btn-sm" data-a-act="editar" data-id="${c.id}">✏️ Editar</button>` : '';
                     const acciones = c.status === 'Agendada'
                         ? `<div class="m-row-btns">
                             <button type="button" class="m-btn m-btn-dark m-btn-sm" data-a-act="recepcionar" data-id="${c.id}">🚗 Recepcionar</button>
+                            ${btnEdit}
                             <button type="button" class="m-btn m-btn-soft m-btn-sm" style="color:var(--err);" data-a-act="noshow" data-id="${c.id}">No Show</button>
                            </div>`
                         : (c.status === 'No Show'
-                            ? `<button type="button" class="m-btn m-btn-soft m-btn-sm m-btn-full" style="color:var(--ok); border-color:var(--ok);" data-a-act="revertir" data-id="${c.id}">↩ Llegó tarde · Revertir No Show</button>`
-                            : `<button type="button" class="m-btn m-btn-soft m-btn-sm m-btn-full" data-a-act="gestionar" data-id="${c.id}">⚙ Gestionar Orden</button>`);
+                            ? `<div class="m-row-btns">
+                                <button type="button" class="m-btn m-btn-soft m-btn-sm" style="color:var(--ok); border-color:var(--ok);" data-a-act="revertir" data-id="${c.id}">↩ Revertir No Show</button>
+                                ${btnEdit}
+                               </div>`
+                            : `<div class="m-row-btns">
+                                <button type="button" class="m-btn m-btn-soft m-btn-sm" data-a-act="gestionar" data-id="${c.id}">⚙ Gestionar Orden</button>
+                                ${btnEdit}
+                               </div>`);
                     return `<article class="m-unit-card ${clsB}">
                         <div class="m-unit-top">
                             <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
@@ -93,7 +103,8 @@ function renderRecepcion(root, ctx) {
         btn.addEventListener('click', () => {
             const cita = state.citas.find(c => c.id === btn.dataset.id);
             if (!cita) return;
-            if (btn.dataset.aAct === 'recepcionar') abrirHojaRecepcion(cita, ctx);
+            if (btn.dataset.aAct === 'editar') abrirHojaEditarCita(cita, state);
+            else if (btn.dataset.aAct === 'recepcionar') abrirHojaRecepcion(cita, ctx);
             else if (btn.dataset.aAct === 'noshow') marcarNoShow(cita);
             else if (btn.dataset.aAct === 'revertir') revertirNoShow(cita);
             else if (btn.dataset.aAct === 'gestionar') abrirHojaGestionAsesor(cita, ctx);
@@ -303,6 +314,7 @@ async function abrirHojaGestionAsesor(cita, ctx) {
                 ${tel ? `<a class="m-btn m-btn-soft m-btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
                 <a class="m-btn m-btn-wa m-btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>` : ''}
                 ${cita.vin ? `<button type="button" class="m-btn m-btn-soft m-btn-sm" id="agCopyVin">📋 VIN</button>` : ''}
+                ${state.rol === 'LIDER' ? `<button type="button" class="m-btn m-btn-dark m-btn-sm" id="agEditarCita">✏️ Editar</button>` : ''}
             </div>
 
             <div class="m-meta-grid">
@@ -369,6 +381,7 @@ async function abrirHojaGestionAsesor(cita, ctx) {
         `,
         onMount: (body) => {
             body.querySelector('#agCopyVin')?.addEventListener('click', () => copiarTexto(cita.vin, 'VIN copiado'));
+            body.querySelector('#agEditarCita')?.addEventListener('click', () => abrirHojaEditarCita(cita, state));
             body.querySelector('#agVoz')?.addEventListener('click', (e) => iniciarDictadoVoz(body.querySelector('#agNota'), e.currentTarget));
 
             body.querySelector('#agSelSt')?.addEventListener('change', async (e) => {

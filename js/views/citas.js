@@ -1,5 +1,6 @@
 // js/views/citas.js — Perfil CITAS BDC Móvil (Agendar, Confirmación 3 PM con Speech WA, Agenda, Pre-picking y Rescate)
 import { db, collection, addDoc, doc, updateDoc } from '../firebase.js';
+import { abrirHojaEditarCita } from '../editar-cita.js';
 import {
     catalogoServicios, obtenerPrecioServicio, obtenerPreciosServicio,
     obtenerKmsModelo, obtenerPaquetesMarca, obtenerPaqueteDefault, nombrePaqueteServicio
@@ -421,6 +422,7 @@ function renderConfirmacion3PM(root, ctx) {
                                 ? `<button type="button" class="m-btn m-btn-ok m-btn-sm" data-cf-act="confirmar" data-id="${c.id}">✅ Cliente Confirmó</button>`
                                 : `<button type="button" class="m-btn m-btn-soft m-btn-sm" data-cf-act="pendiente" data-id="${c.id}">↩ Quitar Confirm.</button>`}
                             <button type="button" class="m-btn m-btn-soft m-btn-sm" data-cf-act="reagendar" data-id="${c.id}">📅 Reagendar</button>
+                            ${state.rol === 'LIDER' ? `<button type="button" class="m-btn m-btn-dark m-btn-sm" data-cf-act="editar" data-id="${c.id}">✏️ Editar</button>` : ''}
                             <button type="button" class="m-btn m-btn-err m-btn-sm" data-cf-act="cancelar" data-id="${c.id}">✕ Canceló</button>
                         </div>
                     </article>`;
@@ -434,6 +436,10 @@ function renderConfirmacion3PM(root, ctx) {
             if (!cita) return;
             const act = btn.dataset.cfAct;
 
+            if (act === 'editar') {
+                abrirHojaEditarCita(cita, state);
+                return;
+            }
             if (act === 'speech') {
                 const speech = generarSpeechConfirmacion(cita);
                 const url = construirUrlWhatsApp(cita.telefono, speech);
@@ -491,6 +497,7 @@ function renderAgenda(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
     const hoy = hoyISO();
     const prox = proximoDiaLaboralISO();
+    const esLider = state.rol === 'LIDER';
     const lista = filtrarPorMarca(state.citas)
         .filter(c => c.fecha === fechaAgenda && c.status !== 'No Show' && c.status !== 'Cancelada')
         .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
@@ -521,9 +528,10 @@ function renderAgenda(root, ctx) {
                         </div>
                         <div class="m-unit-detail">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || '—')}</div>
                         ${refTag ? `<div>${refTag}</div>` : ''}
-                        ${tel ? `<div class="m-row-btns">
-                            <a class="m-btn m-btn-soft m-btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
-                            <a class="m-btn m-btn-wa m-btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>
+                        ${(tel || esLider) ? `<div class="m-row-btns">
+                            ${tel ? `<a class="m-btn m-btn-soft m-btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
+                            <a class="m-btn m-btn-wa m-btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>` : ''}
+                            ${esLider ? `<button type="button" class="m-btn m-btn-dark m-btn-sm" data-edit-cita="${c.id}">✏️ Editar</button>` : ''}
                         </div>` : ''}
                     </article>`;
                 }).join('')}
@@ -533,10 +541,17 @@ function renderAgenda(root, ctx) {
     root.querySelector('#agHoy').addEventListener('click', () => { fechaAgenda = hoy; renderAgenda(root, ctx); });
     root.querySelector('#agProx').addEventListener('click', () => { fechaAgenda = prox; renderAgenda(root, ctx); });
     root.querySelector('#agFecha').addEventListener('change', (e) => { if (e.target.value) { fechaAgenda = e.target.value; renderAgenda(root, ctx); } });
+    root.querySelectorAll('[data-edit-cita]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cita = state.citas.find(c => c.id === btn.dataset.editCita);
+            if (cita) abrirHojaEditarCita(cita, state);
+        });
+    });
 }
 
 function renderPrepick(root, ctx) {
     const { state, filtrarPorMarca } = ctx;
+    const esLider = state.rol === 'LIDER';
     const fechaObj = modoPrepick === 'hoy' ? hoyISO() : proximoDiaLaboralISO();
     const q = busquedaPrepick.trim().toLowerCase();
     const lista = filtrarPorMarca(state.citas)
@@ -573,6 +588,7 @@ function renderPrepick(root, ctx) {
                             ${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : badgeEstatusHTML(c.status)}
                         </div>
                         ${c.refaccionesFaltante ? `<div style="color:var(--err); font-size:0.78rem; font-weight:700;">Falta: ${escapeHTML(c.refaccionesFaltante)}</div>` : ''}
+                        ${esLider ? `<div class="m-row-btns"><button type="button" class="m-btn m-btn-dark m-btn-sm" data-edit-cita="${c.id}">✏️ Editar Cita</button></div>` : ''}
                     </article>`;
                 }).join('')}
         </div>
@@ -580,6 +596,12 @@ function renderPrepick(root, ctx) {
 
     root.querySelectorAll('[data-pp]').forEach(b => b.addEventListener('click', () => { modoPrepick = b.dataset.pp; renderPrepick(root, ctx); }));
     root.querySelector('#ppBuscar').addEventListener('input', (e) => { busquedaPrepick = e.target.value; renderPrepick(root, ctx); });
+    root.querySelectorAll('[data-edit-cita]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cita = state.citas.find(c => c.id === btn.dataset.editCita);
+            if (cita) abrirHojaEditarCita(cita, state);
+        });
+    });
 }
 
 function renderRescate(root, ctx) {

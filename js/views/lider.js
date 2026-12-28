@@ -1,5 +1,6 @@
 // js/views/lider.js — Perfil LÍDER (Torre de Control Móvil: Pulso en Vivo, Alertas, Reasignación, Personal y Operar Todo)
 import { db, doc, updateDoc, deleteDoc } from '../firebase.js';
+import { abrirHojaEditarCita } from '../editar-cita.js';
 import {
     ESTATUS_ABIERTOS_TALLER, CLAVES_RESERVADAS, hoyISO, proximoDiaLaboralISO,
     diffDiasCalendario, fmtFechaCorta, fmtMinutosCorto, escapeHTML, mxnFormat,
@@ -286,6 +287,7 @@ function abrirHojaGestionLider(cita, ctx) {
                 ${tel ? `<a class="m-btn m-btn-soft m-btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
                 <a class="m-btn m-btn-wa m-btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>` : ''}
                 ${cita.vin ? `<button type="button" class="m-btn m-btn-soft m-btn-sm" id="ldCopyVin">📋 VIN</button>` : ''}
+                <button type="button" class="m-btn m-btn-dark m-btn-sm" id="ldEditarCita">✏️ Editar Cita</button>
             </div>
 
             <div class="m-meta-grid">
@@ -335,6 +337,7 @@ function abrirHojaGestionLider(cita, ctx) {
         `,
         onMount: (body) => {
             body.querySelector('#ldCopyVin')?.addEventListener('click', () => copiarTexto(cita.vin, 'VIN copiado'));
+            body.querySelector('#ldEditarCita')?.addEventListener('click', () => abrirHojaEditarCita(cita, state));
             body.querySelector('#ldBtnVoz')?.addEventListener('click', (e) => iniciarDictadoVoz(body.querySelector('#ldNotaTxt'), e.currentTarget));
 
             body.querySelector('#ldGuardarCambios').addEventListener('click', async (e) => {
